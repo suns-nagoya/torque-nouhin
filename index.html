@@ -368,7 +368,7 @@ function startEdit(slip) {
     else { sel.value = "new"; div.querySelector(".newbox").classList.remove("hidden"); div.querySelector(".newname").value = r.name; }
     div.querySelector(".qty").value = r.qty;
     div.querySelector(".orderno").value = r.orderNo || "";
-    { const up = div.querySelector(".uprice"); up.value = r.price === "" || r.price == null ? "" : r.price; up.dataset.orig = up.value; }
+    { const up = div.querySelector(".uprice"); up.value = r.price === "" || r.price == null ? "" : r.price; up.dataset.orig = up.value; up.placeholder = r.uprice ? `今は${r.uprice}円（マスタ・注番の単価）` : "例：1.5"; }
     div.dataset.row = r.row;
   });
   refresh();
