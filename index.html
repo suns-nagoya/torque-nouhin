@@ -254,7 +254,8 @@ function itemRow() {
       <div style="margin-top:8px"><label>品名（箱のシールの通りに）</label><input class="newname" type="text" placeholder="例：ユニクロ六角全ネジ N・SW付 16×30"></div>
       <div style="margin-top:8px"><label>単価（わからなければ空欄）</label><input class="newprice" type="number" inputmode="decimal" min="0" step="0.1" placeholder="空欄でOK"></div>
     </div>
-    <div style="margin-top:8px"><label>注番（Gから始まる番号。トルクの注文書を見て入れてください）</label><input class="orderno" type="text" autocapitalize="characters" autocomplete="off" placeholder="例：G92000G"></div>
+    <div style="margin-top:8px"><label>注番（トルクの注文書を見て入れてください）</label><input class="orderno" type="text" autocapitalize="characters" autocomplete="off" placeholder="例：G92000G"></div>
+    <div style="margin-top:8px"><label>単価（直すときだけ。空欄ならマスタ・注番の単価）</label><input class="uprice" type="number" inputmode="decimal" min="0" step="0.1" placeholder="例：1.5"></div>
     <div class="qtyline">
       <div><label>数量<span class="unitprice"></span></label><input class="qty" type="number" inputmode="numeric" min="0" placeholder="0"></div>
       <div class="amount">¥0</div>
@@ -292,7 +293,7 @@ function readItems() {
       if (name) m = { name, price: num(div.querySelector(".newprice").value), unit: "本", isNew: true };
     } else if (idx !== "") m = master[+idx];
     if (m && !m.isNew && div.dataset.price !== undefined && div.dataset.price !== "") m = { ...m, price: Number(div.dataset.price) }; // 指示書の単価の指定
-    return { div, m, qty: num(div.querySelector(".qty").value), orderNo: normOrder(div.querySelector(".orderno").value) };
+    return { div, m, qty: num(div.querySelector(".qty").value), orderNo: normOrder(div.querySelector(".orderno").value), uprice: div.querySelector(".uprice").value.trim(), upriceOrig: div.querySelector(".uprice").dataset.orig || "" };
   });
 }
 function refresh() {
@@ -303,7 +304,7 @@ function refresh() {
     it.div.querySelector(".del").style.visibility = all.length > 1 ? "visible" : "hidden";
     const amt = it.m ? Math.round(it.qty * it.m.price) : 0;
     sum += amt;
-    it.div.querySelector(".unitprice").textContent = it.m ? (it.m.price ? `（${it.m.unit}・単価${it.m.price}円）` : `（${it.m.unit}・単価未定）`) : "";
+    it.div.querySelector(".unitprice").textContent = it.m ? ((it.uprice !== "" ? Number(it.uprice) : it.m.price) ? `（${it.m.unit}・単価${it.uprice !== "" ? it.uprice : it.m.price}円）` : `（${it.m.unit}・単価未定）`) : "";
     it.div.querySelector(".amount").textContent = yen(amt);
   });
   $("sum").textContent = yen(sum);
@@ -314,14 +315,14 @@ async function save() {
   if (!dateIso) return status("納品日を入れてください。", "ng");
   if (!items.length) return status("品名と数量を入れてください。", "ng");
   if (all.some(it => (it.m && !(it.qty > 0)) || (!it.m && it.qty > 0))) return status("品名か数量が抜けている品目があります。", "ng");
-  const noOrder = items.find(it => !/^G[0-9A-Z\-]{2,20}$/.test(it.orderNo));
-  if (noOrder) { noOrder.div.querySelector(".orderno").focus(); return status(`「${noOrder.m.name}」の注番（Gから始まる番号）を入れてください。`, "ng"); }
+  const noOrder = items.find(it => !/^[0-9A-Z][0-9A-Z\-\/]{1,24}$/.test(it.orderNo));
+  if (noOrder) { noOrder.div.querySelector(".orderno").focus(); return status(`「${noOrder.m.name}」の注番を入れてください。`, "ng"); }
   try { const o = JSON.parse(localStorage.getItem("torque_order") || "{}"); items.forEach(it => { o[it.m.name] = it.orderNo; }); localStorage.setItem("torque_order", JSON.stringify(o)); } catch (_) {}
   try { localStorage.setItem("torque_tanto", tanto); localStorage.setItem("torque_main", $("mainC").value); } catch (_) {}
   const opt = { nouki: $("nouki").value.replace(/-/g, "/"), main: $("mainC").value, bill: fromOrd && !editSlip ? fromOrd.bill : "" };
   const date = dateIso.replace(/-/g, "/");
   $("save").disabled = true; status("保存しています…");
-  const payload = items.map(it => ({ row: it.div.dataset.row ? Number(it.div.dataset.row) : null, name: it.m.name, qty: it.qty, price: it.m.price, unit: it.m.unit, isNew: !!it.m.isNew, orderNo: it.orderNo, lineId: it.div.dataset.line || "" }));
+  const payload = items.map(it => ({ row: it.div.dataset.row ? Number(it.div.dataset.row) : null, name: it.m.name, qty: it.qty, price: it.m.price, unit: it.m.unit, isNew: !!it.m.isNew, orderNo: it.orderNo, lineId: it.div.dataset.line || "", setPrice: it.uprice !== it.upriceOrig, uprice: it.uprice === "" ? "" : num(it.uprice) }));
   try {
     const d = editSlip ? await run("updateSlip", editSlip, date, tanto, payload, opt) : await run("saveDelivery", date, tanto, payload, opt);
     const was = editSlip;
@@ -367,6 +368,7 @@ function startEdit(slip) {
     else { sel.value = "new"; div.querySelector(".newbox").classList.remove("hidden"); div.querySelector(".newname").value = r.name; }
     div.querySelector(".qty").value = r.qty;
     div.querySelector(".orderno").value = r.orderNo || "";
+    { const up = div.querySelector(".uprice"); up.value = r.price === "" || r.price == null ? "" : r.price; up.dataset.orig = up.value; }
     div.dataset.row = r.row;
   });
   refresh();
@@ -793,7 +795,7 @@ $("oSave").onclick = async () => {
                 iri: q(".lIri").value === "" ? "" : num(q(".lIri").value), fuzoku: q(".lFuzoku").value.trim(), nouki: isoToSlash(q(".lNouki").value),
                 price: q(".lPrice").value === "" ? "" : num(q(".lPrice").value) };
     if (!l.orderNo && !l.name && !l.qty && !l.id) continue;
-    if (!/^G[0-9A-Z\-]{2,20}$/.test(l.orderNo)) return bad(q(".lOrder"), `品目${i + 1}の注番（Gから始まる番号）を入れてください。`);
+    if (!/^[0-9A-Z][0-9A-Z\-\/]{1,24}$/.test(l.orderNo)) return bad(q(".lOrder"), `品目${i + 1}の注番を入れてください。`);
     if (!l.name) return bad(q(".lName"), `品目${i + 1}の品名を入れてください。`);
     if (!(l.qty > 0)) return bad(q(".lQty"), `品目${i + 1}の数量を入れてください。`);
     if (!l.nouki) return bad(q(".lNouki"), `品目${i + 1}の納期を入れてください。`);
