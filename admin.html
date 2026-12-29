@@ -228,7 +228,7 @@ async function saveRow(row) {
     tanto: box.querySelector(".fTanto").value.trim(), note: box.querySelector(".fNote").value.trim(),
     orderNo: box.querySelector(".fOrder").value.normalize("NFKC").toUpperCase().replace(/\s+/g, "")
   };
-  if (f.orderNo && !/^G[0-9A-Z\-]{2,20}$/.test(f.orderNo)) return status("注番はGから始まる英数字で入れてください。", "ng");
+  if (f.orderNo && !/^[0-9A-Z][0-9A-Z\-\/]{1,24}$/.test(f.orderNo)) return status("注番は英数字で入れてください。", "ng");
   if (!f.date) return status("納品日を入れてください。", "ng");
   if (!(f.qty > 0)) return status("数量を入れてください。", "ng");
   status("保存しています…");
