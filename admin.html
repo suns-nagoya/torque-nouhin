@@ -212,7 +212,7 @@ function sCalc() {
     $("samt" + i).textContent = v === "" ? "単価未定" : yen(a);
     $("samt" + i).classList.toggle("warn", v === "");
   });
-  $("sTotal").textContent = sGroups.length ? `合計 ${yen(sum)}（税抜）` : "";
+  $("sTotal").textContent = sGroups.length ? `小計 ${yen(sum)}` : "";
   $("sMake").disabled = !sGroups.length;
 }
 async function makeInvoice() {
@@ -312,14 +312,25 @@ async function savePrice(i) {
   } catch (e) { status("保存できませんでした：" + errText(e), "ng"); }
 }
 
+const b64bytes = (b) => { const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+function loadPdfLib() {
+  if (window.PDFLib) return Promise.resolve();
+  return new Promise((ok, ng) => { const t = document.createElement("script"); t.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"; t.onload = ok; t.onerror = () => ng(new Error("PDFをまとめる部品を読み込めませんでした")); document.head.appendChild(t); });
+}
+async function mergePdf(list) {
+  await loadPdfLib();
+  const out = await PDFLib.PDFDocument.create();
+  for (const b of list) { const d = await PDFLib.PDFDocument.load(b64bytes(b)); (await out.copyPages(d, d.getPageIndices())).forEach(p => out.addPage(p)); }
+  return await out.save();
+}
 async function makePdf(key) {
   $("prepared").classList.add("hidden");
   document.querySelectorAll("button[data-key]").forEach(b => b.disabled = true);
   status("PDFを作っています…（10秒ほどかかります）");
   try {
     const r = await run("makePdf", "seikyu", key, pw);
-    const bin = atob(r.b64), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    // 明細が多い月はページごとにPDFが来るので、1つにまとめる
+    const bytes = (r.b64s && r.b64s.length > 1) ? await mergePdf(r.b64s) : b64bytes(r.b64);
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     const [y, mo] = key.split("/");
